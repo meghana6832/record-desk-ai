@@ -70,7 +70,7 @@ function App(){
       <button className="user" aria-label="Workspace details" onClick={()=>open('Workspace details')}>AS</button></div>
     </header>
     {error&&!modal&&<div role="alert">{error}<button onClick={()=>setError('')}><X/></button></div>}
-    {page!=='Inbox'?<Library all={all} select={select} stats={page==='Analytics'}/>:
+    {page!=='Inbox'?<Library all={all} select={select} stats={page==='Analytics'} trends={desk.issue_trends}/>:
     <main className={'show-'+phone}>
     <List {...{t,all,select,query,setQuery,filter,setFilter,open}}/>
     <article>
@@ -113,7 +113,7 @@ function App(){
       {modal==='Conversations'&&<List {...{t,all,query,setQuery,filter,setFilter,open}} select={a=>{select(a);close()}}/>}
       {modal==='New ticket'&&<form onSubmit={e=>{e.preventDefault();act('create','',Object.fromEntries(new FormData(e.target)))}}>
         <label>Customer name<input required name="name" placeholder="Full name" maxLength={60}/></label>
-        <label>Issue category<select name="topic">{Object.keys(topics).map(k=><option key={k}>{k}</option>)}</select></label>
+        <label>Issue category<select name="topic" defaultValue="Auto-detect"><option value="Auto-detect">Auto-detect from complaint</option>{Object.keys(topics).map(k=><option key={k}>{k}</option>)}</select></label>
         <label>First message<textarea name="text" required maxLength={1200} placeholder="What’s going wrong?"/></label>
         <p>Use synthetic details only. Each new ticket has its own customer memory.</p><button disabled={busy} className="primary">{busy?'Preparing reply…':'Create ticket'}</button>
       </form>}
@@ -127,12 +127,16 @@ function App(){
         {!t.fix&&!t.handoff&&<button className="primary" disabled={busy} onClick={()=>act('handoff')}>Flag for support</button>}</div></>}
       {modal==='Compare replies'&&(pair?<><p>Local reply plans for the same customer message</p><blockquote>“{pair.question}”</blockquote>
         <div className="comparison">{['off','on'].map(key=><section key={key}><h4><BrainCircuit size={17}/>Memory {key}</h4><p>{pair[key]}</p></section>)}</div>
+        {!!pair.learned?.length&&<div className="learned"><h4><BrainCircuit size={15}/>What memory added</h4><ul>{pair.learned.map(x=><li key={x}>{x}</li>)}</ul></div>}
         <p>Preview only. No messages are sent or saved.</p></>:!error&&'Comparing…')}
       {modal==='Workspace details'&&<><a href="http://127.0.0.1:8766/" target="_blank" rel="noopener">Open customer portal ↗</a><br/><br/><h4>Memory provider</h4><p>{providers.hindsight?'Hindsight configured · SQLite backup':'Local SQLite · Hindsight not configured'}</p>
-        <h4>Reply provider</h4><p>{providers.groq?'Groq configured · local fallback':'Local support rules · Groq not configured'}</p>
+        <h4>Reply provider</h4><p>{providers.groq?'Groq connected · an individual reply may use the safe local fallback':'Local support rules · Groq not configured'}</p>
         <p>Single-user demo with synthetic tickets. Memory off skips recall for the next reply. New messages still enter the ticket history.</p></>}
       {modal==='Memory sources'&&<><h4>Ticket #{t.id} · {t.session} session(s)</h4><p>{t.topic} · {t.mood}</p>
+        {t.classification&&<p>Issue category: {t.classification.topic} · {t.classification.source} · {Math.round(t.classification.confidence*100)}% confidence</p>}
         <p>Failed checks: {t.failed.join(', ')||'None'}</p><p>Verified similar fixes: {usefulFixes(t,all).join(', ')||'None'}</p>
+        <h4>Learned support context</h4>{t.support_memory?.length?t.support_memory.map((item,i)=><blockquote key={i}>{item}</blockquote>):<p>No additional device or environment details yet.</p>}
+        {t.similar_cases?.length>0&&<p>Related tickets with matching issue details: {t.similar_cases.map(c=>'#'+c.id+' ('+c.status+')').join(', ')}</p>}
         <h4>{trace?'Retrieved by Hindsight':'Local ticket history'}</h4>
         {trace?trace.map((f,i)=><blockquote key={i}>{f}</blockquote>):<p>No Hindsight history retrieved yet. The initial inbox contains sample conversations.</p>}
         <button className="outline" onClick={()=>open('Session history')}>View session history</button></>}

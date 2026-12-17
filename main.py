@@ -30,7 +30,8 @@ def message(role, text, session, at, **extra):
 
 def new_ticket(number, name, topic):
     return dict(id=number, key=uuid.uuid4().hex, name=name, topic=topic, messages=[],
-                session=1, mood="Neutral", failed=[], fix="", handoff=False, synced=0, updated=time.time())
+                session=1, mood="Neutral", failed=[], fix="", handoff=False, synced=0,
+                memory_start=0, updated=time.time())
 
 
 def seed():
@@ -101,13 +102,13 @@ class Input(BaseModel):
 
 class Create(Input):
     name: str = Field(min_length=1,max_length=60)
-    topic: str
+    topic: str = agent.AUTO_TOPIC
     text: str = Field(min_length=1,max_length=1200)
     memory: bool = True
 
 
 class Action(Input):
-    action: Literal["message","session","resolve","handoff","reopen","reply"]
+    action: Literal["message","session","resolve","handoff","reopen","reply","forget"]
     text: str = Field(default="", max_length=1200)
     memory: bool = True
 
@@ -115,7 +116,12 @@ class Action(Input):
 @app.get("/api/desk")
 def desk():
     with lock:
-        return {"tickets":read(), "topics":agent.TOPICS, "providers":agent.config()}
+        tickets=read()
+        for ticket in tickets:
+            ticket["support_memory"]=agent.support_memory(ticket,ticket.get("recall",[]))
+            ticket["similar_cases"]=agent.similar_cases(ticket,tickets)
+        return {"tickets":tickets, "topics":agent.TOPICS, "providers":agent.config(),
+                "issue_trends":agent.issue_trends(tickets)}
 
 
 def respond(t, data, tickets):
@@ -141,9 +147,11 @@ def respond(t, data, tickets):
 def create(data: Create):
     with lock:
         tickets = read()
-        if data.topic not in agent.TOPICS:
-            raise HTTPException(422,"Choose an available category")
-        t = new_ticket(max(t["id"] for t in tickets)+1,data.name,data.topic)
+        if data.topic not in agent.TOPICS and data.topic != agent.AUTO_TOPIC:
+            raise HTTPException(422,"Choose an available category or use Auto-detect")
+        classification=agent.classify(data.text,data.topic)
+        t = new_ticket(max(t["id"] for t in tickets)+1,data.name,classification["topic"])
+        t["classification"]=classification
         respond(t,Action(action="message",text=data.text,memory=data.memory),tickets)
         return save(t)
 
@@ -153,7 +161,7 @@ def update(number: int, data: Action):
     with lock:
         tickets = read()
         t = find(tickets,number)
-        if t["fix"] and data.action != "reopen":
+        if t["fix"] and data.action not in ("reopen","forget"):
             raise HTTPException(409,"Reopen this ticket first")
         if data.action in ("message","reply"):
             respond(t,data,tickets)
@@ -161,6 +169,13 @@ def update(number: int, data: Action):
             if not t["handoff"]:
                 t["handoff"] = True
                 t["messages"].append(message("event","Flagged for human support",t["session"],time.time()))
+        elif data.action == "forget":
+            try:
+                agent.clear_memory(t)
+            except Exception as exc:
+                raise HTTPException(503,"Could not clear Hindsight memory. Try again when the memory service is available.") from exc
+            t.update(failed=[],mood="Neutral",recall=[])
+            t["messages"].append(message("event","AI memory cleared. The conversation transcript remains in this ticket.",t["session"],time.time()))
         elif data.action == "resolve":
             if data.text not in agent.TOPICS[t["topic"]][1]:
                 raise HTTPException(422,"Select a verified resolution")
@@ -203,7 +218,9 @@ def compare(number:int):
         return {"question":text, "off":agent.plan(t,text,False,[]),
                 "on": (f"You asked to be contacted {t['preference']}." if t.get('preference') and
                 policy.QUESTION.search(text) else
-                agent.plan(t,text,True,agent.hints(t,tickets)))}
+                agent.plan(t,text,True,agent.hints(t,tickets),t.get("recall") or agent.support_memory(t))),
+                "learned":agent.support_memory(t,t.get("recall",[])),
+                "similar_cases":agent.similar_cases(t,tickets)}
 
 
 app.mount("/", StaticFiles(directory=ROOT/"dist",html=True,check_dir=False))

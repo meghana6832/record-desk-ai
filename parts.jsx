@@ -54,6 +54,7 @@ function Orb(){
 }
 export function Memory({t,enabled,toggle,open,all,topics,close,recall,provider,busy}){
   const fixes=usefulFixes(t,all)
+  const learned=(t.support_memory||[]).filter(f=>!f.startsWith('Already tried')&&!f.startsWith('Contact preference'))
   const Mood=t.mood==='Frustrated'?Frown:t.mood==='Positive'?Smile:Meh
   const next=t.fix|| (t.handoff?'Review the summary with a human agent.':fixes.length?'Ask a specialist to verify this past fix: '+fixes[0].toLowerCase()+'.':
     t.failed.length===2||t.mood==='Frustrated'?'Escalate for '+topics[t.topic][2]+'.':(topics[t.topic][0].find(x=>!t.failed.includes(x))||'Review the case')+'.')
@@ -63,7 +64,7 @@ export function Memory({t,enabled,toggle,open,all,topics,close,recall,provider,b
     <button aria-label="Close memory" className="icon mobile" onClick={close}><X/></button></div>
     <div className="memscroll">
     <div className={'hero '+(!enabled?'off':'')}><Orb/><strong>Memory {enabled?'active':'off'}</strong>
-      <span>{enabled?t.session+' session'+(t.session>1?'s':'')+' linked':'History paused'}</span>
+      <span>{enabled?(t.memory_start?'Fresh memory · earlier context cleared':t.session+' session'+(t.session>1?'s':'')+' linked'):'History paused'}</span>
       <button onClick={()=>open('Session history')}>View history <ArrowUpRight size={14}/></button>
     </div>
     {!enabled?<p>Replies won’t use prior sessions or shared fixes. This ticket still saves new messages. Turn memory back on to recall them.</p>:<>
@@ -73,7 +74,11 @@ export function Memory({t,enabled,toggle,open,all,topics,close,recall,provider,b
       {t.failed.length?t.failed.map(f=><p key={f} className="failed"><X size={14}/>{f}</p>):<p>None recorded</p>}</div></section>
     <section><div className="badge amber"><Mood/></div><div><h4>Customer sentiment</h4><span className={'pill '+t.mood}>{t.mood}</span></div></section>
     </div>
-    {t.preference&&<div className="preference"><strong>Callback {t.preference}</strong><small>{t.preference_recalled?"Hindsight verified":"Ticket history"} · Message {t.preference_turn}</small></div>}
+    <section className="learned"><h4><BrainCircuit size={15}/>Learned support context</h4>
+      {learned.length?<ul>{learned.map(item=><li key={item}>{item}</li>)}</ul>:<p>Details like affected devices, rooms, and repeat timing will appear here as the conversation teaches the agent.</p>}
+    </section>
+    {t.preference&&<div className="preference"><strong>Contact preference · {t.preference}</strong><small>{t.preference_recalled?"Hindsight verified":"Ticket history"} · Message {t.preference_turn}</small></div>}
+    {!!t.similar_cases?.length&&<div className="pattern"><strong>{t.similar_cases.length} related ticket{t.similar_cases.length===1?'':'s'}</strong><p>Similar issue details found in {t.similar_cases.map(c=>'#'+c.id).join(', ')}. Names and unrelated messages stay out of this match.</p><button onClick={()=>open('Memory sources')}>Inspect match evidence</button></div>}
     {!!t.recall?.length&&<button className="outline full" onClick={()=>open('Memory sources')}><BrainCircuit size={16}/>View recalled history <ChevronRight size={15}/></button>}
     <div className="next"><h4><Zap size={16}/>{t.fix?'Verified resolution':fixes.length?'Similar case found':'Recommended action'}</h4><p>{next}</p>
       {!t.fix&&<button onClick={()=>open('Human handoff')}><UserRoundCheck size={16}/>{t.handoff?'View handoff':'Prepare handoff'}</button>}
@@ -99,11 +104,12 @@ export function Messages({t,history=false,open}){
     </React.Fragment>
   })
 }
-export function Library({all,select,stats}){
+export function Library({all,select,stats,trends=[]}){
   const resolved=all.filter(a=>a.fix)
   const statsData=[['Total tickets',all.length],['Resolved',resolved.length],['Repeat sessions', all.reduce((v,a)=>v+a.session-1,0)],['Failed steps logged',all.reduce((v,a)=>v+a.failed.length,0)]]
   return <div className="library"><h1>{stats?'Analytics':'Resolution library'}</h1><p>{stats?'Live totals from this workspace.':'Only the category and verified fix are shared with other tickets.'}</p>
     {stats&&<div className="metrics">{statsData.map(([label,v])=><div key={label}>{label}<strong>{v}</strong></div>)}</div>}
+    {stats&&<><h3>Repeat issue patterns</h3><div className="trendgrid">{trends.map(row=><div key={row.topic}><strong>{row.topic}</strong><span>{row.total} ticket{row.total===1?'':'s'} · {row.open} open · {row.handoff} handoff · {row.resolved} resolved</span></div>)}{!trends.length&&<p>No issue patterns yet.</p>}</div></>}
     <h3>{stats?'Ticket activity':'Verified fixes'}</h3>
     {(stats?all:resolved).map(a=><button className="librow" key={a.id} onClick={()=>select(a)}>{stats?<Avatar t={a}/>:<BookOpen className="purple"/>}
       <div><strong>{stats?a.name:a.topic}</strong><p>{stats?a.topic+' · '+(a.fix?'Resolved':a.handoff?'Handoff':'Open'):a.fix}</p></div>

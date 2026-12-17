@@ -36,19 +36,21 @@ def owner(request,response):
 def public(t):
     fields=("id","name","topic","session","updated")
     return {**{k:t[k] for k in fields},
+            "classification":t.get("classification"),
             "callback":t.get("preference",""),
+            "memory_cleared":bool(t.get("memory_start",0)),
             "status":"Resolved" if t["fix"] else "Awaiting support" if t["handoff"] else "Open",
-            "messages":[{k:m[k] for k in ("text","at","role","session") if k in m} for m in t["messages"]]}
+            "messages":[{k:m[k] for k in ("text","at","role","session","model","warnings") if k in m} for m in t["messages"]]}
 
 
 class Complaint(main.Input):
     name: str=Field(min_length=1,max_length=60)
-    topic: str
+    topic: str=agent.AUTO_TOPIC
     text: str=Field(min_length=1,max_length=1200)
 
 
 class Followup(main.Input):
-    action: Literal["message","session","handoff"]
+    action: Literal["message","session","handoff","forget"]
     text: str=Field(default="",max_length=1200)
 
 
@@ -62,11 +64,13 @@ def inbox(request:Request,response:Response):
 
 @app.post("/support")
 def submit(data:Complaint,request:Request,response:Response):
-    if data.topic not in agent.TOPICS:
+    if data.topic not in agent.TOPICS and data.topic != agent.AUTO_TOPIC:
         raise HTTPException(422,"Unknown category")
     with main.lock:
         tickets=main.read()
-        t=main.new_ticket(max(a["id"] for a in tickets)+1,data.name,data.topic)
+        classification=agent.classify(data.text,data.topic)
+        t=main.new_ticket(max(a["id"] for a in tickets)+1,data.name,classification["topic"])
+        t["classification"]=classification
         t["owner"]=owner(request,response)
         main.respond(t,main.Action(action="message",text=data.text),tickets)
         return public(main.save(t))

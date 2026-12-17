@@ -11,9 +11,12 @@ Customers often have to repeat troubleshooting steps when a connection problem r
 ## Features
 
 - Separate customer complaint portal and agent inbox.
+- Free-text complaint intake with automatic issue classification and a larger support taxonomy.
 - Local SQLite ticket history, session tracking and case resolution.
-- Optional local Hindsight semantic memory for recalling previous attempts and callback preferences.
+- Optional local Hindsight semantic memory for recalling symptoms, devices, locations, failed checks, preferences and verified outcomes.
 - Optional Groq-generated replies, with a local policy fallback if Groq is unavailable.
+- Similar-ticket matching and workspace issue trends to surface repeat problems.
+- Customer-controlled Hindsight memory reset that clears the ticket memory while keeping its visible transcript.
 - Human handoff flag and copyable handoff summary; no real call or dispatch is sent.
 - Customer browser-cookie isolation for the local demo.
 - Synthetic seeded cases and automated tests.
@@ -43,11 +46,11 @@ The demo works without a Groq key and uses its local policy responder. To enable
 
 ## Demo flow
 
-1. Submit a fictional broadband complaint in the customer portal.
-2. Ask a follow-up after starting a new session for that ticket; Hindsight can recall relevant context such as attempted checks or a requested callback time.
-3. Open the ticket in the agent inbox and inspect the recalled memory and response provider label.
-4. Request human support in the portal, then prepare a handoff or resolve the case in the inbox.
-5. Create a second fictional case to demonstrate how verified fixes can inform similar cases.
+1. Submit a fictional complaint using **Let RecordDesk figure it out**, or choose a category. Try an issue about evening slowdowns, a device, or weak Wi-Fi in a particular room.
+2. Add a follow-up after starting a new session. Hindsight can recall devices, rooms, time patterns and checks already attempted, not only contact preferences.
+3. In the inbox, inspect the classification source, recalled evidence, learned support context, and similar ticket matches. Customers can clear AI memory from a ticket; its transcript remains visible.
+4. Compare the response with memory on and off to show how prior details change the support plan.
+5. Request human support or resolve the issue. The Analytics page groups issue types and current case states.
 
 The dashboard also includes a **Compare replies** preview to show how prior context can change a suggested response. This preview does not send a message.
 
@@ -55,7 +58,7 @@ The dashboard also includes a **Compare replies** preview to show how prior cont
 
 - `portal.py`: customer-facing FastAPI portal and customer ticket access.
 - `main.py`: agent API, ticket lifecycle and static dashboard serving.
-- `agent.py`: Hindsight recall, Groq reply generation and local fallback behavior.
+- `agent.py`: Hindsight recall, Groq reply generation, complaint classification, explainable support context and similar-case matching.
 - `policy.py`: issue checks, consent detection, ticket context and response safety rules.
 - `memory_server.py`, `setup-memory.ps1`, `download_model.py`: local Hindsight startup and setup.
 - `customer.jsx`, `customer.css`: customer portal interface.
@@ -64,7 +67,7 @@ The dashboard also includes a **Compare replies** preview to show how prior cont
 - `requirements.txt`: pinned Python dependencies; `package.json` and `package-lock.json`: frontend dependencies.
 - `run.ps1` and `Start RecordDesk.cmd`: local launch options.
 
-The React interface is bundled locally by esbuild. FastAPI serves both interfaces and their APIs. SQLite stores tickets on the local machine. Hindsight runs locally on `127.0.0.1:8894` with its embedded PostgreSQL and CPU embeddings. Groq is optional; if enabled, message text, the suggested reply and recalled excerpts are sent to Groq to generate a response.
+The React interface is bundled locally by esbuild. FastAPI serves both interfaces and their APIs. SQLite stores tickets on the local machine. Hindsight runs locally on `127.0.0.1:8894` with its embedded PostgreSQL and CPU embeddings. Complaint classification uses Groq when configured and validated; local triage rules remain the fallback. If Groq is enabled, complaint text, the suggested reply and recalled excerpts may be sent to Groq. Each reply shows whether Groq or local rules actually answered.
 
 ## Data, safety and limitations
 

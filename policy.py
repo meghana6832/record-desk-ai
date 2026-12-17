@@ -86,8 +86,9 @@ def callback(messages,facts=()):
 
 
 def refresh(ticket):
-    value,index,verified=callback(ticket["messages"],ticket.get("recall",[]))
-    ticket.update(preference=value,preference_turn=index,preference_recalled=verified)
+    start=max(0,int(ticket.get("memory_start",0)))
+    value,index,verified=callback(ticket["messages"][start:],ticket.get("recall",[]))
+    ticket.update(preference=value,preference_turn=index+start if index else 0,preference_recalled=verified)
     return ticket
 
 

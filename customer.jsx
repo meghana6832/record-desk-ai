@@ -1,10 +1,10 @@
 import React,{useState,useEffect,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
-import {WifiOff,Gauge,ReceiptText,Router,ArrowLeftRight,Globe,ArrowRight,ArrowLeft,Send,Check,Plus,Headphones,MessagesSquare,ChevronRight,Wifi,LockKeyhole,RotateCcw,LoaderCircle} from 'lucide-react'
+import {Sparkles,ArrowRight,ArrowLeft,Send,Check,Plus,Headphones,MessagesSquare,ChevronRight,Wifi,LockKeyhole,RotateCcw,LoaderCircle} from 'lucide-react'
 import '@fontsource-variable/inter/index.css'
 import './customer.css'
 
-const choices=[WifiOff,Gauge,ReceiptText,Router,ArrowLeftRight,Globe]
+const quickTopics=['Connection drops','Slow internet','No internet','Wi-Fi coverage','Billing issue','Router setup']
 async function request(path='',body){
   const res=await fetch('/support'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})
   if(!res.ok)throw Error(res.status===409?'The ticket has changed. Refresh to see its latest status.':'Unable to process the request. Check the form and connection.')
@@ -12,7 +12,7 @@ async function request(path='',body){
 }
 function Portal(){
   const [data,setData]=useState(null),[view,setView]=useState('new'),[error,setError]=useState(''),[busy,setBusy]=useState(false)
-  const [name,setName]=useState(''),[topic,setTopic]=useState('Connection drops'),[text,setText]=useState(''),[reply,setReply]=useState('')
+  const [name,setName]=useState(''),[topic,setTopic]=useState('Auto-detect'),[text,setText]=useState(''),[reply,setReply]=useState('')
   const t=data?.tickets.find(a=>a.id===view), end=useRef(null)
   useEffect(()=>{
     let active=true
@@ -27,7 +27,7 @@ function Portal(){
     return ()=>{active=false;clearInterval(timer);window.removeEventListener('focus',sync)}
   },[busy])
   useEffect(()=>{if(end.current)end.current.scrollTop=end.current.scrollHeight},[view,t?.messages.length,busy])
-  function go(v){setView(v);setError('');setReply('')}
+  function go(v){setView(v);setError('');setReply('');if(v==='new')setTopic('Auto-detect')}
   async function act(action){
     if(busy)return
     setBusy(true);setError('')
@@ -56,12 +56,13 @@ function Portal(){
       </div>
       <form className="card" onSubmit={e=>{e.preventDefault();act('create')}}>
         <label>Your name<input required maxLength={60} value={name} onChange={e=>setName(e.target.value)} placeholder="Enter your name" autoComplete="off"/></label>
-        <fieldset><legend>What’s the issue?</legend><div className="options">{data.topics.map((a,i)=>{
-          const Icon=choices[i]||Globe
-          return <button type="button" key={a} aria-pressed={topic===a} onClick={()=>setTopic(a)}><Icon size={18}/>{a}{topic===a&&<Check className="check" size={15}/>}</button>
-        })}</div></fieldset>
+        <fieldset><legend>Issue type <span className="optional">· optional</span></legend>
+          <button type="button" className={'detect '+(topic==='Auto-detect'?'active':'')} aria-pressed={topic==='Auto-detect'} onClick={()=>setTopic('Auto-detect')}><Sparkles size={18}/><span><strong>Let RecordDesk figure it out</strong><small>Describe it in your own words; AI will suggest a category.</small></span>{topic==='Auto-detect'&&<Check size={17}/>}</button>
+          <div className="manual"><label htmlFor="issue-topic">Or choose a category</label><select id="issue-topic" value={topic==='Auto-detect'?'':topic} onChange={e=>setTopic(e.target.value||'Auto-detect')}><option value="">Choose for me</option>{data.topics.map(a=><option key={a} value={a}>{a}</option>)}</select></div>
+          <div className="quick-topics">{quickTopics.filter(x=>data.topics.includes(x)).map(a=><button type="button" key={a} aria-pressed={topic===a} onClick={()=>setTopic(a)}>{a}</button>)}</div>
+        </fieldset>
         <label>Describe the problem<textarea rows={3} required value={text} maxLength={1200} onChange={e=>setText(e.target.value)} placeholder="When did it start? What have you already tried?"/></label>
-        <div className="bottom"><small><LockKeyhole size={15}/>Demo only. Use fictional details.{data.groq?' AI replies use Groq.':''}</small>
+        <div className="bottom"><small><LockKeyhole size={15}/>Demo only. Use fictional details.{data.groq?' Groq is connected; each reply shows which provider answered.':''}</small>
         <button className="primary" disabled={busy||!text.trim()||!name.trim()}>{busy?'Submitting…':'Submit complaint'}{busy?<LoaderCircle className="spin" size={17}/>:<ArrowRight size={17}/>}</button></div>
       </form>
     </>:view==='list'?<>
@@ -72,11 +73,13 @@ function Portal(){
     </>:t?<section className="card thread">
       <div className="split"><button className="back" onClick={()=>go('list')} disabled={busy}><ArrowLeft size={16}/>My tickets</button><span className="status">{t.status}</span></div>
       <h2>{t.topic} <span>#{t.id}</span></h2>
+      {t.classification&&<div className="triage-note"><Sparkles size={16}/><div><strong>{t.classification.source==='Customer selected'?'Issue type selected':'Complaint triage · '+t.classification.source}</strong><small>{t.classification.confidence>=.7?'High':t.classification.confidence<.5?'Low · please add a little more detail':'Suggested'} confidence · {t.topic}</small></div></div>}
+      {t.memory_cleared&&<div className="memory-cleared">AI memory was cleared for this ticket. The conversation remains visible; new messages can build fresh memory.</div>}
       {t.callback&&<div className="callback" aria-live="polite">Preferred callback <strong>{t.callback}</strong><span>Preference only · No appointment booked</span></div>}
       <div className="history" ref={end} aria-live="polite">
       {t.messages.map((m,i)=><React.Fragment key={i}>{t.messages[i-1]?.session!==m.session&&<div className="date">Session {m.session}</div>}
       {m.role==='event'?<div className="date">{m.text}</div>:<div className={'msg '+m.role}>
-      <small>{m.role==='customer'?'You':'RecordDesk assistant'} · {new Date(m.at*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small>
+      <small>{m.role==='customer'?'You':'RecordDesk assistant'} · {new Date(m.at*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}{m.role==='agent'&&m.model?' · '+m.model:''}</small>
       <div>{m.text}</div></div>}</React.Fragment>)}
       {t.session!==t.messages.at(-1).session&&<div className="date">Session {t.session} · Continue your complaint below</div>}
       {busy&&<div className="date">Working on your request…</div>}
@@ -84,8 +87,9 @@ function Portal(){
       {canSend?<><div className="tools">
         <button disabled={busy||t.session!==t.messages.at(-1).session} onClick={()=>act('session')}><RotateCcw size={15}/>New session</button>
         {t.status==='Open'&&<button disabled={busy} onClick={()=>act('handoff')}><Headphones size={15}/>Request human support</button>}
-      </div><form className="write" onSubmit={e=>{e.preventDefault();act('message')}}><input aria-label="Reply" required maxLength={1200} placeholder="Write a reply…" value={reply} onChange={e=>setReply(e.target.value)}/><button className="primary" aria-label="Send reply" disabled={busy||!reply.trim()}><Send size={18}/></button></form></>:<button className="primary" onClick={()=>go('new')}>New complaint</button>}
-      <small className="disclaimer">Local demo · {data.groq?'Groq enabled. ':''}No real technician will be dispatched.</small>
+        <button disabled={busy} className="forget" onClick={()=>{if(window.confirm('Clear this ticket’s AI memory? The Hindsight bank and derived support profile will be removed. The transcript stays visible.'))act('forget')}}><LockKeyhole size={14}/>Clear AI memory</button>
+      </div><form className="write" onSubmit={e=>{e.preventDefault();act('message')}}><input aria-label="Reply" required maxLength={1200} placeholder="Write a reply…" value={reply} onChange={e=>setReply(e.target.value)}/><button className="primary" aria-label="Send reply" disabled={busy||!reply.trim()}><Send size={18}/></button></form></>:<div className="closed-tools"><button className="primary" onClick={()=>go('new')}>New complaint</button><button disabled={busy} className="forget" onClick={()=>{if(window.confirm('Clear this ticket’s AI memory? The Hindsight bank and derived support profile will be removed. The transcript stays visible.'))act('forget')}}><LockKeyhole size={14}/>Clear AI memory</button></div>}
+      <small className="disclaimer">Local demo · {data.groq?'Groq connected; reply labels show the provider used. ':''}No real technician will be dispatched.</small>
     </section>:<p>Ticket unavailable. Select My tickets to return.</p>}
     </main>
   </>
